@@ -6,10 +6,14 @@
 #   coach commit     local AI drafts a commit message; you accept/edit; commit + push
 #   coach quiz       local AI quizzes you on your recent log and notes
 #   coach review     Sunday weekly review: this week's entries + 3 questions
+#   coach new NAME   start a portfolio project: cargo + README + CI + GitHub repo + PORTFOLIO row
+#   coach remind     desktop notification if today isn't logged (run by a timer at 00:00)
 #
+# Your "day" ends at 4 AM: anything logged before 4 AM counts for the previous evening.
 # Settings (environment variables):
 #   COACH_MODEL   Ollama model to use (default: llama3.2:3b, fast and doesn't "think" out loud)
 #   OLLAMA_HOST   Ollama address (default: http://localhost:11434)
+#   COACH_DAY_START  hour your day starts (default: 4)
 set -euo pipefail
 SELF=$(readlink -f "$0")
 cd "$(dirname "$SELF")"
@@ -18,8 +22,10 @@ START_DATE="2026-12-15"
 TOTAL_WEEKS=26
 MODEL="${COACH_MODEL:-llama3.2:3b}"
 OLLAMA="${OLLAMA_HOST:-http://localhost:11434}"
-TODAY="${COACH_TODAY:-$(date +%F)}"   # COACH_TODAY=YYYY-MM-DD to preview another day
-LOGFILE="log/$(date +%Y-%m).md"
+DAY_START="${COACH_DAY_START:-4}"
+TODAY="${COACH_TODAY:-$(date -d "-$DAY_START hours" +%F)}"   # COACH_TODAY=YYYY-MM-DD to preview another day
+LOGFILE="log/${TODAY:0:7}.md"
+DEV_DIR="${COACH_DEV_DIR:-$HOME/dev}"
 EDIT="${EDITOR:-nano}"
 
 if [ -t 1 ]; then
@@ -79,7 +85,7 @@ streak() {
 
 ensure_logfile() {
   mkdir -p log
-  [ -f "$LOGFILE" ] || printf '# Log: %s\n' "$(date +'%B %Y')" > "$LOGFILE"
+  [ -f "$LOGFILE" ] || printf '# Log: %s\n' "$(date -d "$TODAY" +'%B %Y')" > "$LOGFILE"
 }
 
 # Ask the local model. Prints the reply, or fails if Ollama isn't reachable.
@@ -163,7 +169,7 @@ cmd_log() {
     read -erp "Next:       " next
     if [ -z "$did$learned" ]; then echo "Empty entry, nothing written."; return 1; fi
     printf '\n## %s (%s)\n**Did:** %s\n**Learned:** %s\n**Stuck on:** %s\n**Next:** %s\n' \
-      "$TODAY" "$(date +%a)" "$did" "$learned" "${stuck:-—}" "$next" >> "$LOGFILE"
+      "$TODAY" "$(date -d "$TODAY" +%a)" "$did" "$learned" "${stuck:-—}" "$next" >> "$LOGFILE"
     echo "${G}Saved${R} to $LOGFILE. Tick finished items in ROADMAP.md too."
   fi
   local a; read -rp "Commit and push now? [Y/n] " a
@@ -265,12 +271,164 @@ cmd_review() {
   [[ "$a" =~ ^[Nn] ]] || cmd_commit
 }
 
+cmd_remind() {
+  local msg=""
+  if ! logged_dates | grep -qx "$TODAY"; then
+    msg="Not logged today yet (streak: $(streak) days). You have until ${DAY_START}:00. Run: coach log"
+  fi
+  local stamp="$HOME/.local/state/backup/last-success"
+  if [ ! -f "$stamp" ]; then
+    msg+="${msg:+$'\n'}No successful backup yet. Check: systemctl --user status restic-backup"
+  else
+    local age=$(( ( $(date +%s) - $(stat -c %Y "$stamp") ) / 86400 ))
+    [ "$age" -ge 3 ] && msg+="${msg:+$'\n'}Last successful backup was $age days ago. Is the Windows PC on? Check: systemctl --user status restic-backup"
+  fi
+  [ -n "$msg" ] || return 0
+  notify-send -a "Roadmap coach" -u critical -i appointment-soon "Roadmap coach" "$msg" 2>/dev/null || echo "$msg"
+}
+
+cmd_new() {
+  local name="${1:-}" kind="--bin"
+  if [ -z "$name" ]; then echo "Usage: coach new <name> [--lib]"; return 1; fi
+  [[ "$name" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "Use a lowercase name: letters, digits, - or _."; return 1; }
+  [ "${2:-}" = "--lib" ] && kind="--lib"
+  local roadmap; roadmap=$(dirname "$SELF")
+  local dir="$DEV_DIR/$name"
+  [ -e "$dir" ] && { echo "$dir already exists."; return 1; }
+  local gh_user; gh_user=$(gh api user -q .login 2>/dev/null || echo NasirAldeen)
+  local author; author=$(git config user.name)
+  local pitch; read -erp "One-line pitch (what is it?): " pitch
+  pitch=${pitch:-"A $name project"}
+
+  mkdir -p "$DEV_DIR"
+  cargo new --quiet $kind --vcs git "$dir"
+  cd "$dir"
+
+  cat > README.md <<EOF
+# $name
+
+$pitch
+
+> 🚧 Work in progress. Part of my [learning roadmap](https://github.com/$gh_user/roadmap).
+
+## What it does
+
+## Build and run
+\`\`\`
+cargo build --release
+cargo run -- --help
+\`\`\`
+
+## How it works
+
+## What I learned
+-
+
+## Status / next steps
+- [ ]
+EOF
+
+  mkdir -p .github/workflows
+  cat > .github/workflows/ci.yml <<'EOF'
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+EOF
+
+  cat > LICENSE <<EOF
+MIT License
+
+Copyright (c) $(date +%Y) $author
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+EOF
+
+  cat > CLAUDE.md <<EOF
+# Instructions for Claude
+
+This is one of my learning portfolio projects (roadmap: https://github.com/$gh_user/roadmap).
+
+- **Tutor, don't author.** Don't write the solution. Explain concepts, point to docs, give the smallest useful hint, review my code.
+- Full solutions only if I explicitly ask, explained line by line. Boilerplate (CI, configs) is fine.
+- I know C, C++ and assembly well: explain Rust by contrast with C++.
+EOF
+
+  git add -A
+  git commit -q -m "chore: start $name
+
+Cargo project, README template, MIT license, CI (fmt, clippy, test)."
+  echo "${G}Created${R} $dir"
+
+  local a; read -rp "Create a PUBLIC GitHub repo $gh_user/$name and push? [Y/n] " a
+  local repo_link=""
+  if [[ ! "$a" =~ ^[Nn] ]]; then
+    gh repo create "$gh_user/$name" --public --source=. --remote=origin --description "$pitch" --push \
+      && repo_link="[$name](https://github.com/$gh_user/$name)"
+  fi
+
+  cd "$roadmap"
+  python3 -I - "$name" "$pitch" "$repo_link" <<'PY'
+import sys, re
+name, pitch, link = sys.argv[1:4]
+path = "PORTFOLIO.md"
+lines = open(path).read().split("\n")
+done = False
+for i, l in enumerate(lines):
+    cells = [c.strip() for c in l.split("|")]
+    if len(cells) > 6 and cells[2] == name:
+        cells[4] = "🚧"
+        if link: cells[5] = link
+        lines[i] = "| " + " | ".join(cells[1:-1]) + " |"
+        done = True
+        break
+if not done:
+    nums = [int(m.group(1)) for l in lines if (m := re.match(r"\|\s*(\d+)\s*\|", l))]
+    last = max(i for i, l in enumerate(lines) if re.match(r"\|\s*\d+\s*\|", l))
+    lines.insert(last + 1, f"| {max(nums) + 1} | {name} | 🦀 | 🚧 | {link} | {pitch} |")
+open(path, "w").write("\n".join(lines))
+PY
+  git add PORTFOLIO.md
+  git commit -q -m "docs: start $name in portfolio" && { git remote | grep -q . && git push -q; } || true
+  echo "${G}PORTFOLIO.md updated.${R}  Next: cd $dir && code ."
+}
+
 case "${1:-today}" in
   today|"") cmd_today ;;
   log)      cmd_log ;;
   commit)   cmd_commit ;;
   quiz)     cmd_quiz ;;
   review)   cmd_review ;;
-  -h|--help|help) sed -n '2,13p' "$SELF" | sed 's/^# \{0,1\}//' ;;
+  remind)   cmd_remind ;;
+  new)      shift; cmd_new "$@" ;;
+  -h|--help|help) sed -n '2,/^set -euo/p' "$SELF" | sed '$d' | sed 's/^# \{0,1\}//' ;;
   *) echo "Unknown command: $1 (try: coach help)"; exit 1 ;;
 esac

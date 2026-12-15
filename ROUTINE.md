@@ -75,6 +75,10 @@ File: `log/YYYY-MM.md`, newest entry at the bottom. Run `coach log` to write tod
 | `coach commit` | Stages everything, local AI drafts a commit message, you accept/edit/cancel, then push | Yes (local) |
 | `coach quiz` | 3 questions from your recent log and notes, you answer, AI gives feedback | Yes (local) |
 | `coach review` | Sunday review: days logged this week + 3 questions, saved to the log | No |
+| `coach new NAME [--lib]` | Starts a Rust project in `~/dev/NAME`: cargo, README template, CI (fmt + clippy + test), MIT license, tutor CLAUDE.md, first commit, optional public GitHub repo, PORTFOLIO.md row | No |
+| `coach remind` | Desktop notification if today isn't logged yet; also warns if the last backup is 3+ days old. Runs by itself at **00:00** (systemd user timer `coach-remind.timer`) | No |
+
+**The day ends at 4 AM, not midnight.** Work you log at 1 AM counts toward the evening before, so a late session doesn't break the streak. Change it with `COACH_DAY_START=5 coach`.
 
 Model: `llama3.2:3b` by default (fast). Use another one for a single run: `COACH_MODEL=qwen3:4b coach quiz`.
 The local model **can be wrong**, especially when grading quiz answers. Treat it as a prompt to think, not as truth.
