@@ -23,6 +23,7 @@ They all meet in the **projects**, which become the portfolio.
 | [PORTFOLIO.md](PORTFOLIO.md) | Projects I've built or am building, with links and status |
 | [RESOURCES.md](RESOURCES.md) | Books, courses and references for each track |
 | [log/](log/) | Daily learning log, one file per month |
+| `coach.sh` | Daily coach: plan for today, log, AI-drafted commits, quiz, weekly review (see ROUTINE.md) |
 | [notes/](notes/) | My own notes and cheat sheets, written in my own words |
 
 ## Progress

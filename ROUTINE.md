@@ -19,10 +19,10 @@ When I'm stuck: struggle for 20 minutes first, then ask for a *hint*.
 
 | Time | Block | What |
 |---|---|---|
-| 10 min | **Warm-up** | Read yesterday's log entry. Pick today's 1–2 checkboxes from the roadmap |
+| 10 min | **Warm-up** | Run `coach`: shows this week's open checkboxes, today's tracks, what you said was next, and your streak |
 | 75–90 min | **Main track** | Deep work on today's track (see weekly rhythm). Phone away |
 | 30–45 min | **Second track** | Lighter work: Linux lab exercise, reading, or exercises |
-| 15 min | **Log + commit** | Write today's log entry, tick the roadmap, commit and push |
+| 15 min | **Log + commit** | Tick finished boxes in ROADMAP.md, then `coach log` (asks 4 questions, commits + pushes) |
 
 **Minimum day** (busy or tired): 20 minutes of anything plus a log entry. Keep the chain going.
 
@@ -40,14 +40,14 @@ When I'm stuck: struggle for 20 minutes first, then ask for a *hint*.
 
 ## Weekly review (Sunday, 10 min)
 
-At the bottom of the month's log, answer:
+Run `coach review`. It shows the days logged this week and saves your answers to:
 1. What did I finish this week?
 2. What was hardest, and do I understand it now?
 3. What's next week's goal?
 
 ## The daily log
 
-File: `log/YYYY-MM.md`, newest entry at the bottom. Run `./log.sh` to add today's entry template.
+File: `log/YYYY-MM.md`, newest entry at the bottom. Run `coach log` to write today's entry.
 
 ```
 ## 2026-12-15 (Tue)
@@ -57,10 +57,7 @@ File: `log/YYYY-MM.md`, newest entry at the bottom. Run `./log.sh` to add today'
 **Next:** Ch. 5 structs, Rustlings move_semantics.
 ```
 
-Then:
-```
-git add -A && git commit -m "log: 2026-12-15" && git push
-```
+`coach log` offers to commit right after. The local AI (Ollama) drafts the commit message; you accept, edit or cancel.
 
 ## Commit habits (for all projects)
 
@@ -68,3 +65,16 @@ git add -A && git commit -m "log: 2026-12-15" && git push
 - One logical change per commit.
 - Every project gets a README: what it is, how to build it, what I learned.
 - Prefixes: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `log:`.
+
+## The `coach` command
+
+| Command | What it does | Uses AI? |
+|---|---|---|
+| `coach` | Today's plan: week + phase, open checkboxes, today's tracks, your last "Next:", streak | No |
+| `coach log` | Asks Did / Learned / Stuck on / Next, writes the entry, offers to commit | No |
+| `coach commit` | Stages everything, local AI drafts a commit message, you accept/edit/cancel, then push | Yes (local) |
+| `coach quiz` | 3 questions from your recent log and notes, you answer, AI gives feedback | Yes (local) |
+| `coach review` | Sunday review: days logged this week + 3 questions, saved to the log | No |
+
+Model: `llama3.2:3b` by default (fast). Use another one for a single run: `COACH_MODEL=qwen3:4b coach quiz`.
+The local model **can be wrong**, especially when grading quiz answers. Treat it as a prompt to think, not as truth.
