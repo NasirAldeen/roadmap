@@ -4,6 +4,7 @@
 #   coach            today's plan: week, phase, open checkboxes, today's tracks, streak
 #   coach log        write today's log entry (4 questions), then offer to commit
 #   coach commit     local AI drafts a commit message; you accept/edit; commit + push
+#   coach guide      chat with a local AI tutor that knows today's plan (/bye to leave)
 #   coach quiz       local AI quizzes you on your recent log and notes
 #   coach review     Sunday weekly review: this week's entries + 3 questions
 #   coach new NAME   start a portfolio project: cargo + README + CI + GitHub repo + PORTFOLIO row
@@ -218,6 +219,49 @@ $diff" 2>/dev/null) || true
   if git remote | grep -q .; then git push -q && echo "${G}Pushed to GitHub.${R}"; fi
 }
 
+cmd_guide() {
+  local plan tmp memory recent; plan=$("$SELF" today)
+  local memdir="${COACH_MEMORY_DIR:-$HOME/company/coach}"
+  mkdir -p "$memdir"
+  # The model remembers nothing by itself: these files are its memory, read at every start.
+  memory=$(find "$memdir" -name '*.md' -type f -print0 | sort -z | xargs -0 -r cat | head -c 8000 || true)
+  recent=$(ls log/*.md 2>/dev/null | tail -1 | xargs -r tail -n 30 || true)
+  memory=${memory//\"\"\"/}
+  recent=${recent//\"\"\"/}
+  tmp=$(mktemp)
+  cat > "$tmp" <<EOF
+FROM $MODEL
+PARAMETER temperature 0.3
+PARAMETER num_ctx 8192
+SYSTEM """You are a patient tutor guiding a student through their study session.
+The student knows C, C++ and assembly well and is learning Rust, Linux administration and OS development.
+Rules:
+- Guide, do not write the solution. Explain the concept, give a small hint, point to the Rust Book or a man page.
+- Explain Rust by comparing it with C++.
+- Keep answers short, one step at a time, then ask the student what they tried.
+- If you are not sure, say so.
+
+Today's plan:
+$plan
+
+Your memory notes about this student (written by the student):
+$memory
+
+The student's recent log:
+$recent
+"""
+EOF
+  if ! ollama create coach-tutor -f "$tmp" >/dev/null 2>&1; then
+    rm -f "$tmp"
+    echo "${Y}Couldn't set up the tutor. Is Ollama running? systemctl status ollama${R}"; return 1
+  fi
+  rm -f "$tmp"
+  echo "$plan"
+  echo "${D}Tutor ($MODEL) is ready. Try: where do I start today?  Type /bye to leave.${R}"
+  echo "${D}It is a small model and can be wrong: check the docs.${R}"
+  ollama run coach-tutor
+}
+
 cmd_quiz() {
   local ctx
   ctx=$( { ls log/*.md 2>/dev/null | tail -2 | xargs -r cat | tail -n 60
@@ -425,6 +469,7 @@ case "${1:-today}" in
   today|"") cmd_today ;;
   log)      cmd_log ;;
   commit)   cmd_commit ;;
+  guide)    cmd_guide ;;
   quiz)     cmd_quiz ;;
   review)   cmd_review ;;
   remind)   cmd_remind ;;

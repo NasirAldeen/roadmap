@@ -73,6 +73,7 @@ File: `log/YYYY-MM.md`, newest entry at the bottom. Run `coach log` to write tod
 | `coach` | Today's plan: week + phase, open checkboxes, today's tracks, your last "Next:", streak | No |
 | `coach log` | Asks Did / Learned / Stuck on / Next, writes the entry, offers to commit | No |
 | `coach commit` | Stages everything, local AI drafts a commit message, you accept/edit/cancel, then push | Yes (local) |
+| `coach guide` | Chat with a local AI tutor that reads today's plan, your recent log and the notes in `~/company/coach/`; `/bye` to leave | Yes (local) |
 | `coach quiz` | 3 questions from your recent log and notes, you answer, AI gives feedback | Yes (local) |
 | `coach review` | Sunday review: days logged this week + 3 questions, saved to the log | No |
 | `coach new NAME [--lib]` | Starts a Rust project in `~/dev/NAME`: cargo, README template, CI (fmt + clippy + test), MIT license, tutor CLAUDE.md, first commit, optional public GitHub repo, PORTFOLIO.md row | No |
